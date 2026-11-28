@@ -14,6 +14,6 @@ export async function geminiJson(parts, ms = 45000) {
     const d = await r.json();
     const txt = d.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
     return JSON.parse(txt.replace(/^```json|```$/g, '').trim());
-  }, ms, 'gemini'), { tries: 2 });
+ }, ms, 'gemini'), { tries: 4, delay: 4000 });
 }
 export const imgPart = (b64, mime) => ({ inline_data: { mime_type: mime, data: b64 } });
