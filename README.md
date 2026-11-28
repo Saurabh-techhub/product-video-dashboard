@@ -108,6 +108,7 @@ Data-provider and model quotas were very limited (Apify free credits, Gemini fre
 - **The live deployment runs on Render's free plan, where the SQLite file is not persistent.** Search history and de-duplication memory reset when the server restarts or redeploys. Locally and with docker-compose (volume mounted) the data persists, so the "repeat search returns new videos" behaviour is best shown locally.
 - Cost: every query is an Apify run (credits are limited) and a Gemini call per 6 videos.
 - Test coverage of real searches is limited to one product (see above).
+- The Gemini free tier allows about 5 requests per minute per model, so Gemini calls are spaced about 13 seconds apart and a full search can take a few minutes.
 
 ## Next
 TikTok toggle, ffmpeg multi-frame scoring, perceptual image hash for visual near-duplicates, BullMQ + Postgres (or a persistent disk), auth, shortlist export.
