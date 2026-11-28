@@ -66,6 +66,25 @@ Layout: `src/server.js` (API) · `pipeline.js` (orchestration) · `services/` (`
 ## Security
 SSRF guard (http/https only, no credentials, DNS-resolved IPs checked against private/loopback/link-local ranges, re-checked on every redirect, size and time limits) · input validation · image type allow-list · rate limit on `POST /api/search` · all secrets from env, `.env` git-ignored · structured logs (pino).
 
+## Cost per search (estimate)
+All figures are **estimates in USD**, based on the public pricing pages of each provider at the time of writing. Please verify them on the provider pages before relying on them. Real spend depends on the actor you configure, how many results each run returns, and the Gemini model you pick.
+
+| Cost item | Assumption per search | Est. cost |
+|---|---|---|
+| Instagram collection (Apify hashtag scraper, pay per result, about $2.30 per 1,000 results) | up to `MAX_ROUNDS=2` runs x 40 results = up to 80 results | $0.10 - $0.20 |
+| Meta Ad Library collection (Apify Facebook Ads scraper, roughly $5 - $6 per 1,000 ads) | up to 2 runs x 30 ads = up to 60 ads | $0.15 - $0.35 |
+| Gemini vision (1 product analysis + 1 scoring call per batch of 6 videos) | about 10 - 15 calls, roughly 75k input and 7k output tokens in total | $0.03 - $0.15 |
+| Hosting (Render free plan) | free tier | $0.00 |
+| Product-page fetch, SQLite, SSE | self-hosted in the same process | $0.00 |
+| **Total per fresh search** | | **about $0.30 - $0.70** |
+
+Notes:
+- **Repeat or cached searches are cheaper.** Product analysis is cached (by URL / image hash), and videos already seen are filtered before scoring, so repeat searches spend less on Gemini.
+- **Observed in testing:** about $1 of the $5 free Apify credit was used across several test runs (including partial searches and a diagnostic script), which is in line with the range above.
+- **Rough capacity:** $5 of provider credit is about 10 - 15 full searches; 100 searches a month is about $30 - $70 of API spend, plus hosting if you move off the free plan.
+- **Ways to reduce cost:** lower `MAX_ROUNDS` and the per-run `limit`, use a cheaper Gemini Flash-Lite model, score fewer videos per search, pick a cheaper Apify actor, cache more aggressively, and move to a paid Render instance with a persistent disk only when needed.
+- Failed or quota-limited Gemini calls (HTTP 429/503) do not produce scores and fall back to text-only scoring, so they do not add to token spend on that call.
+
 ## Test evidence
 Data-provider and model quotas were very limited (Apify free credits, Gemini free tier), so I ran **one product** end to end on the live deployment instead of five.
 
