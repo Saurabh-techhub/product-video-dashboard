@@ -4,7 +4,8 @@ Type a product name or paste a product URL (optionally upload a photo) and get *
 
 **Live demo:** https://product-video-dashboard.onrender.com/
 (Free Render plan: the first load can take 30-60 seconds if the server is asleep.)
-**Demo video:** DEMO_VIDEO_LINK_HERE
+
+**Demo video:** can be shown live in the interview
 
 **Stack:** Node.js (Express) · React (Vite) · SQLite · Gemini vision · Apify collectors · SSE for live progress · Docker.
 
@@ -53,7 +54,7 @@ Layout: `src/server.js` (API) · `pipeline.js` (orchestration) · `services/` (`
 1. **Analyse** the product photo + title with Gemini (multimodal, JSON output). The model is set with `GEMINI_MODEL` (currently `gemini-3.8-flash`; Google retired `gemini-2.5-flash` for new users, so the name is configurable, not hard-coded). It extracts type, colours, prints, logos, text, material and shape, and generates ranked Instagram hashtags and Meta keyword queries (specific → broad). Results are cached by page URL / image hash.
 2. **Score** every candidate: thumbnail(s) + caption are sent in batches of 6 alongside the reference photo. The model returns `{score 0-100, reason}` using a fixed rubric (90+ same product, 70-89 very close variant, 40-69 same category but different design, <40 unrelated). The reason is shown on each card.
 3. **Threshold:** `MATCH_THRESHOLD=50`. Below it, a video is stored as *low match* and hidden unless "Low matches" is ticked; it does not count toward the 20.
-4. **Fallbacks:** with no vision key or on a vision error, a keyword-overlap score capped at 60 is used (so it can never claim an "exact" match) and the card says so. With no image (keyword search), videos are judged against the generated attributes.
+4. **Resilience and fallbacks:** Gemini calls are retried (4 tries with increasing backoff). With no vision key or on a persistent vision error (e.g. HTTP 503 or 429), a keyword-overlap score capped at 60 is used (so it can never claim an "exact" match), the reason is shown in the UI, and failed results are not cached. With no image (keyword search), videos are judged against the generated attributes.
 
 **Why Gemini:** strong multi-image reasoning, a free tier, and one API for both analysis and scoring.
 
@@ -66,22 +67,24 @@ Layout: `src/server.js` (API) · `pipeline.js` (orchestration) · `services/` (`
 SSRF guard (http/https only, no credentials, DNS-resolved IPs checked against private/loopback/link-local ranges, re-checked on every redirect, size and time limits) · input validation · image type allow-list · rate limit on `POST /api/search` · all secrets from env, `.env` git-ignored · structured logs (pino).
 
 ## Test evidence
-Data-provider credits (Apify free tier, $5) were very limited, so I ran **one full end-to-end test** on the live deployment instead of five.
+Data-provider and model quotas were very limited (Apify free credits, Gemini free tier), so I ran **one product** end to end on the live deployment instead of five.
 
-| Product | Input | Instagram Reels | Meta Ad Library | Brain detected |
+| Product | Input | Instagram Reels | Meta Ad Library | Notes |
 |---|---|---|---|---|
-| oversized graphic tee | keyword | __ / 20 | __ / 20 | (colours / prints from the product box) |
+| oversized graphic tee | keyword | 7 / 20 | 20 / 20 | Gemini vision failed in the test runs (HTTP 503 "high demand" in one run, HTTP 429 "quota exceeded" in the next), so scoring used the text-only fallback (scores capped at 60). |
 
-- **Good match:** (score + reason from a card)
-- **Weaker match:** (score + reason from a card)
-- **Warnings shown in the UI:** (none / paste the text)
+- **Instagram:** 19 fetched, 1 duplicate, 0 seen before, 11 low match, 7 kept. The UI showed the amber shortfall banner as designed instead of failing silently.
+- **Meta Ad Library:** 20 / 20 reached.
+- **Warning shown in the UI:** `Vision failed (Gemini HTTP 429: You exceeded your current quota...); used text-only fallback`.
+- **Match quality:** because image scoring did not run, I am not claiming exact-product accuracy for this run. The scoring prompt, rubric and threshold are documented above, and the scoring/de-dup logic is covered by unit tests (`npm test`).
 
-**Not tested at scale:** product-URL input, protein dark chocolate, black cotton hoodie, stainless steel water bottle. These flows are implemented, but I could not run them because the provider credits ran out. I can run them live in a call, and can add the full 5-product evidence (`npm run evidence`) once credits are topped up.
+**Not tested:** product-URL input, protein dark chocolate, black cotton hoodie, stainless steel water bottle. These flows are implemented, but I could not run them because provider quotas ran out. I can run them live in a call, and can generate full 5-product evidence with `npm run evidence` once quotas or billing are available.
 
 ## Known limitations (honest list)
 - Scraper field names can change; the mapping lives in `services/sources.js` only.
 - Instagram/Meta CDN thumbnails may expire or block hotlinking; inline playback can fail, the "Open original" link always works.
 - Scoring uses thumbnails, not full video frames; a product shown only mid-video may score low.
+- The Gemini free tier is rate/quota limited. On HTTP 503 or 429 the app retries, then falls back to text-only scoring (capped at 60) and shows the reason in the UI. With a higher quota or billing enabled, full image scoring runs.
 - The queue is in-process (jobs are lost on restart).
 - **The live deployment runs on Render's free plan, where the SQLite file is not persistent.** Search history and de-duplication memory reset when the server restarts or redeploys. Locally and with docker-compose (volume mounted) the data persists, so the "repeat search returns new videos" behaviour is best shown locally.
 - Cost: every query is an Apify run (credits are limited) and a Gemini call per 6 videos.
